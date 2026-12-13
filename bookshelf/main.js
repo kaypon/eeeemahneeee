@@ -340,9 +340,12 @@ function drawPendingPages(budget = 2) {
   }
 }
 
+// photos load per album, when it's opened, so the shelf itself stays light
 const images = new Map();
-const imagesReady = Promise.all([...new Set(ALBUMS.flatMap(a => sideSources(buildSides(a))))].map(src =>
-  loadImage(src).then(im => images.set(src, im)).catch(err => console.warn(err.message))));
+function loadAlbum(B) {
+  return Promise.all(sideSources(B.sides).map(src =>
+    loadImage(src).then(im => images.set(src, im)).catch(err => console.warn(err.message))));
+}
 
 // ---------- camera framing ----------
 let fitShelf = { pos: new THREE.Vector3(), look: new THREE.Vector3() };
@@ -425,12 +428,13 @@ async function openBook(B) {
   ui.label.classList.remove('on');
   history.replaceState(null, '', '#' + B.album.id);
   document.title = `${B.album.title} — eemahnee`;
-  await imagesReady;
+  const photos = loadAlbum(B);
 
   const fromPos = B.root.position.clone();
   const out = B.shelfPos.clone().add(new THREE.Vector3(0, 0.05, B.W + B.c + 0.08));
   await tween(0.5, k => B.root.position.lerpVectors(fromPos, out, k), ease.out);
 
+  await photos;
   const pose = readingPose(B);
   placeLamp(pose);
   buildLeaves(B);

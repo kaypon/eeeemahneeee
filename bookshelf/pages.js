@@ -39,7 +39,7 @@ export function buildSides(album) {
 }
 
 export function sideSources(sides) {
-  return [...new Set(sides.filter(s => s.type === 'photo' || s.type === 'opener').map(s => s.photo?.src).filter(Boolean))];
+  return [...new Set(sides.filter(s => s.type === 'photo').map(s => s.photo.src))];
 }
 
 // ---------- helpers ----------
@@ -157,8 +157,9 @@ export function drawSide(album, sides, index, w, images) {
     const t = w * 0.085;
     font(ctx, 900, t, true); track(ctx, -0.045, t);
     ctx.fillText(ch.title, L, m + num * 0.78 + t * 1.5);
-    const first = ch.photos[0] && (typeof ch.photos[0] === 'string' ? ch.photos[0] : ch.photos[0].src);
-    const img = first && images.get(first);
+    // the chapter's last photo, so it doesn't repeat the photo on the facing page
+    const pick = ch.photos[ch.photos.length - 1];
+    const img = pick && images.get(typeof pick === 'string' ? pick : pick.src);
     if (img) {
       const bw = w * 0.34, bh = bw * 1.25;
       cover(ctx, img, right ? w - R - bw : L, h - m - bh - w * 0.04, bw, bh);
