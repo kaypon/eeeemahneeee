@@ -357,9 +357,10 @@ function frameShelf() {
   // on a phone, frame the books themselves; on wider screens, the whole shelf
   const cx = narrow ? (books.minX + books.maxX) / 2 : 0.04;
   const fitW = narrow ? (books.maxX - books.minX) + 0.5 : SHELF_W + 0.25;
-  const fitH = 1.55;
+  const short = innerHeight < 520;                      // phone on its side: leave room for the header
+  const fitH = short ? 1.85 : 1.55;
   const D = Math.max(fitW / 2 / (tanH * aspect), fitH / 2 / tanH) + 0.2;
-  const lookY = narrow ? 0.44 : 0.4;
+  const lookY = narrow ? 0.44 : short ? 0.52 : 0.4;
   fitShelf.look.set(cx, lookY, -0.3);
   fitShelf.pos.set(cx, lookY + D * 0.14, D);
   camera.position.copy(fitShelf.pos);
@@ -374,10 +375,10 @@ function readingPose(B) {
   const tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   const dz = camera.position.distanceTo(new THREE.Vector3(camera.position.x, camera.position.y, READ_Z)) * 0.96;
   const visH = 2 * dz * tanH, visW = visH * aspect;
-  const narrow = aspect < 0.85;
-  const fillW = narrow ? 0.96 : 0.8, fillH = narrow ? 0.6 : 0.66;
+  const narrow = aspect < 0.85, short = innerHeight < 520;     // phone upright / phone on its side
+  const fillW = narrow ? 0.96 : short ? 0.9 : 0.8, fillH = narrow ? 0.6 : short ? 0.7 : 0.66;
   const s = Math.min(visW * fillW / (2 * B.W + 0.02), visH * fillH / (B.H * Math.cos(TILT)));
-  const pos = new THREE.Vector3(0, visH * 0.01, -dz).applyMatrix4(camera.matrixWorld);
+  const pos = new THREE.Vector3(0, short ? -visH * 0.01 : visH * 0.01, -dz).applyMatrix4(camera.matrixWorld);
   const quat = camera.quaternion.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(TILT, 0, 0)));
   // how many screen pixels one page is wide, for sharp page art
   const pagePx = B.Wp * s / visW * innerWidth * renderer.getPixelRatio();
@@ -400,7 +401,7 @@ let dim = 0;
 const ui = {
   hint: $('#hint'), label: $('#label'), close: $('#close'), folio: $('#folio'), list: $('#book-list'),
 };
-function setHint(text) { ui.hint.textContent = text; }
+function setHint(text) { ui.hint.querySelector('.act').textContent = text; }
 const SHELF_HINT = coarse ? 'Tap a book to open it' : 'Click a book to open it';
 const READ_HINT = coarse ? 'Swipe or tap a page to turn it' : 'Drag a page, tap it, or use the arrow keys';
 setHint(SHELF_HINT);
@@ -434,7 +435,11 @@ async function openBook(B) {
   const out = B.shelfPos.clone().add(new THREE.Vector3(0, 0.05, B.W + B.c + 0.08));
   await tween(0.5, k => B.root.position.lerpVectors(fromPos, out, k), ease.out);
 
+  let waiting = true;
+  photos.then(() => { waiting = false; });
+  setTimeout(() => { if (waiting) setHint('Loading photos…'); }, 150);
   await photos;
+  waiting = false;
   const pose = readingPose(B);
   placeLamp(pose);
   buildLeaves(B);
@@ -664,9 +669,9 @@ renderer.setAnimationLoop(() => {
     });
   }
   renderer.render(scene, camera);
+  if (!document.body.classList.contains('ready')) document.body.classList.add('ready');   // first frame drawn: lift the loader
 });
 
-document.body.classList.add('ready');
 
 // open straight to a book from a shared link like bookshelf.html#street
 const linked = books.find(B => '#' + B.album.id === location.hash);

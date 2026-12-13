@@ -21,6 +21,7 @@
 
   header { position: fixed; top: 0; left: 0; right: 0; z-index: 10; padding: var(--pad);
     padding-top: max(var(--pad), env(safe-area-inset-top));
+    padding-left: max(var(--pad), env(safe-area-inset-left)); padding-right: max(var(--pad), env(safe-area-inset-right));
     display: flex; justify-content: space-between; align-items: baseline; gap: .8rem 2rem; flex-wrap: wrap;
     transition: color .6s ease; }
   .logo { font-weight: 900; font-size: 1.4rem; letter-spacing: -.04em; color: inherit; text-decoration: none; }
@@ -58,16 +59,59 @@
 
   :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 
+  /* loading: a little book flipping its pages */
+  #loader { position: fixed; inset: 0; z-index: 20; background: #efeeeb; display: grid; place-content: center; justify-items: center;
+    gap: 1.4rem; text-align: center; padding: var(--pad); transition: opacity .7s ease .15s, visibility 0s linear .85s; }
+  body.ready #loader { opacity: 0; visibility: hidden; }
+  .flipbook { position: relative; width: 88px; height: 60px; perspective: 400px; }
+  .flipbook::before, .flipbook::after { content: ""; position: absolute; top: 0; width: 50%; height: 100%; background: #f6f4ef;
+    box-shadow: 0 0 0 3px #6b1d22; }
+  .flipbook::before { left: 0; border-radius: 3px 0 0 3px; }
+  .flipbook::after { right: 0; border-radius: 0 3px 3px 0; }
+  .flipbook i { position: absolute; z-index: 1; top: 0; left: 50%; width: 50%; height: 100%; background: #f6f4ef;
+    transform-origin: left center; border-left: 1px solid rgba(0,0,0,.08);
+    background-image: linear-gradient(transparent 22%, rgba(10,10,10,.14) 22% 26%, transparent 26% 36%, rgba(10,10,10,.14) 36% 40%, transparent 40%);
+    background-size: 70% 100%; background-position: 50% 0; background-repeat: no-repeat;
+    animation: flip 1.8s cubic-bezier(.45,0,.25,1) infinite; }
+  .flipbook i:nth-child(2) { animation-delay: .3s; }
+  .flipbook i:nth-child(3) { animation-delay: .6s; }
+  @keyframes flip { 0%, 10% { transform: rotateY(0); } 60%, 100% { transform: rotateY(-180deg); } }
+  #loader p { font-size: .95rem; font-style: italic; }
+
+  /* a nudge to turn the phone sideways: only on touch screens held upright */
+  .rotate-tip { display: none; align-items: center; justify-content: center; gap: .6em; font-style: normal; font-size: .82rem; }
+  .rotate-tip .phone { width: 11px; height: 18px; border: 1.6px solid currentColor; border-radius: 3px; flex: none;
+    animation: turn 2.6s ease-in-out infinite; }
+  @keyframes turn { 0%, 30% { transform: rotate(0); } 55%, 85% { transform: rotate(-90deg); } 100% { transform: rotate(0); } }
+  @media (pointer: coarse) and (orientation: portrait) { .rotate-tip { display: flex; } }
+  #hint .rotate-tip { margin-top: .5rem; opacity: .9; }
+
+  /* phone on its side: little height, so the open book gets the screen */
+  @media (max-height: 520px) {
+    header { padding-top: max(14px, env(safe-area-inset-top)); padding-bottom: 14px; flex-wrap: nowrap; align-items: center; }
+    .logo { font-size: 1.1rem; }
+    nav { flex-wrap: nowrap; gap: 1.1rem; }
+    nav a { font-size: .66rem; letter-spacing: .14em; }
+    body.reading header { opacity: 0; pointer-events: none; transition: opacity .4s ease; }
+    body.reading #hint { display: none; }
+    #close { top: max(10px, env(safe-area-inset-top)); bottom: auto; right: max(14px, env(safe-area-inset-right)); transform: none;
+      font-size: .75rem; padding: .55em 1em; }
+    #folio { bottom: max(10px, env(safe-area-inset-bottom)); }
+    #label { bottom: calc(var(--pad) + 1.6rem); }
+  }
+
   #fallback { position: fixed; inset: 0; display: none; place-items: center; text-align: center; padding: var(--pad); font-size: 1.1rem; }
   .no-webgl #fallback { display: grid; }
+  .no-webgl #loader { display: none; }
 
   @media (max-width: 700px) {
     nav { gap: .5rem 1.1rem; }
     nav a { font-size: .7rem; letter-spacing: .16em; }
-    #close { right: 50%; transform: translateX(50%); bottom: calc(max(var(--pad), env(safe-area-inset-bottom)) + 3.4rem); }
-    #folio { bottom: calc(max(var(--pad), env(safe-area-inset-bottom)) + 7rem); }
+    #close { right: 50%; transform: translateX(50%); bottom: calc(max(var(--pad), env(safe-area-inset-bottom)) + 4.8rem); }
+    #folio { bottom: calc(max(var(--pad), env(safe-area-inset-bottom)) + 8.4rem); }
+    #label { bottom: calc(var(--pad) + 3.6rem); }
   }
-  @media (prefers-reduced-motion: reduce) { .grain { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .grain, .flipbook i, .rotate-tip .phone { animation: none; } }
 </style>
 <script type="importmap">
 { "imports": {
@@ -77,6 +121,11 @@
 </script>
 </head>
 <body>
+<div id="loader" role="status">
+  <div class="flipbook" aria-hidden="true"><i></i><i></i><i></i></div>
+  <p>Taking the albums off the shelf…</p>
+  <span class="rotate-tip"><span class="phone" aria-hidden="true"></span>For the best view, rotate your phone</span>
+</div>
 <canvas id="stage" aria-label="A shelf of photo albums by eemahnee"></canvas>
 <div class="grain"></div>
 
@@ -94,7 +143,7 @@
 
 <div id="label" aria-hidden="true"></div>
 <div id="folio" hidden aria-live="polite"></div>
-<p id="hint"></p>
+<div id="hint"><span class="act"></span><span class="rotate-tip"><span class="phone" aria-hidden="true"></span>For the best view, rotate your phone</span></div>
 <button id="close" hidden>Back to the shelf</button>
 <div id="book-list" aria-label="Albums"></div>
 <p id="fallback">This bookshelf needs WebGL, which this browser has turned off.</p>

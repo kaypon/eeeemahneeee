@@ -217,16 +217,25 @@ export function drawSide(album, sides, index, w, images) {
 // ---------- cloth, covers, spines ----------
 function hexToRgb(hex) { const n = parseInt(hex.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
 
-function cloth(ctx, w, h, hex) {
-  ctx.fillStyle = hex; ctx.fillRect(0, 0, w, h);
+// one small woven tile per colour, repeated: far cheaper than weaving every pixel of every cover
+const clothTiles = new Map();
+function clothTile(hex) {
+  if (clothTiles.has(hex)) return clothTiles.get(hex);
+  const n = 96, t = canvas(n, n), tc = t.getContext('2d');
   const [r, g, b] = hexToRgb(hex);
-  const d = ctx.getImageData(0, 0, w, h);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const i = (y * w + x) * 4;
+  const d = tc.createImageData(n, n);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const i = (y * n + x) * 4;
     const weave = ((x % 3 === 0) ? -9 : 0) + ((y % 3 === 0) ? -7 : 0) + (Math.random() - 0.5) * 16;
-    d.data[i] = r + weave; d.data[i + 1] = g + weave; d.data[i + 2] = b + weave;
+    d.data[i] = r + weave; d.data[i + 1] = g + weave; d.data[i + 2] = b + weave; d.data[i + 3] = 255;
   }
-  ctx.putImageData(d, 0, 0);
+  tc.putImageData(d, 0, 0);
+  clothTiles.set(hex, t);
+  return t;
+}
+function cloth(ctx, w, h, hex) {
+  ctx.fillStyle = ctx.createPattern(clothTile(hex), 'repeat');
+  ctx.fillRect(0, 0, w, h);
 }
 
 // map: printed cloth; foil: white where foil is stamped (used as metalness map)
