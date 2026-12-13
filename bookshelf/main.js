@@ -18,6 +18,10 @@ const ease = {
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const MOTION = reduceMotion ? 0.12 : 1;
 const coarse = matchMedia('(pointer: coarse)').matches;
+// moving focus around only helps keyboard users; for taps and clicks it just lights up stray UI
+let usingKeys = false;
+addEventListener('keydown', e => { if (e.key === 'Tab' || e.key.startsWith('Arrow') || e.key === 'Enter' || e.key === ' ') usingKeys = true; }, true);
+addEventListener('pointerdown', () => { usingKeys = false; }, true);
 
 const canvas = $('#stage');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -469,7 +473,7 @@ async function openBook(B) {
   ui.close.hidden = false; ui.folio.hidden = false;
   setHint(READ_HINT);
   updateFolio();
-  ui.close.focus({ preventScroll: true });
+  if (usingKeys) ui.close.focus({ preventScroll: true });
 }
 
 async function closeBook() {
@@ -497,7 +501,8 @@ async function closeBook() {
   history.replaceState(null, '', location.pathname);
   document.title = 'Bookshelf — eemahnee';
   setHint(SHELF_HINT);
-  ui.list.querySelector(`[data-id="${B.album.id}"]`)?.focus({ preventScroll: true });
+  if (usingKeys) ui.list.querySelector(`[data-id="${B.album.id}"]`)?.focus({ preventScroll: true });
+  else document.activeElement?.blur();
 }
 
 // ---------- turning ----------
@@ -647,7 +652,7 @@ books.forEach(B => {
   const b = document.createElement('button');
   b.textContent = `Open ${B.album.title}`;
   b.dataset.id = B.album.id;
-  b.addEventListener('focus', () => state === 'shelf' && setHovered(B));
+  b.addEventListener('focus', () => state === 'shelf' && usingKeys && setHovered(B));
   b.addEventListener('blur', () => state === 'shelf' && setHovered(null));
   b.addEventListener('click', () => openBook(B));
   ui.list.append(b);

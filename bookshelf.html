@@ -98,8 +98,10 @@
     #close { top: max(10px, env(safe-area-inset-top)); bottom: auto; right: max(14px, env(safe-area-inset-right)); transform: none;
       font-size: .75rem; padding: .55em 1em; }
     #folio { bottom: max(10px, env(safe-area-inset-bottom)); }
-    #label { bottom: calc(var(--pad) + 1.6rem); }
+    #label { bottom: calc(var(--pad) + 1.5rem); font-size: 1.7rem; }
   }
+  /* touch screens: the spines already carry the titles */
+  @media (pointer: coarse) { #label { display: none; } }
 
   #fallback { position: fixed; inset: 0; display: none; place-items: center; text-align: center; padding: var(--pad); font-size: 1.1rem; }
   .no-webgl #fallback { display: grid; }
