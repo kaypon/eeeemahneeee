@@ -5,7 +5,7 @@ const misses = new Map();
 const WINDOW = 10 * 60 * 1000, LIMIT = 8;
 
 export async function POST(request) {
-  if (!editorConfigured()) return fail(503, "The editor isn't set up yet. Kevin needs to add its password in Vercel.");
+  if (!editorConfigured()) return fail(503, "The editor isn't switched on yet.");
   const ip = request.headers.get('x-forwarded-for')?.split(',')[0].trim() || 'unknown';
   const m = misses.get(ip);
   if (m && m.count >= LIMIT && Date.now() - m.first < WINDOW) return fail(429, 'Too many tries. Wait ten minutes and try again.');

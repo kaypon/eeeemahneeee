@@ -322,13 +322,13 @@ function showSignIn(message = '') {
           doc ? render(true) : start();
         } catch (e2) { err.textContent = e2.message; btn.disabled = false; btn.textContent = 'Sign in'; input.select(); }
       },
-    }, h('p', {}, 'Sign in with the password Kevin gave you.'), input, btn, err)));
+    }, h('p', {}, 'Sign in with the password you were given.'), input, btn, err)));
   setTimeout(() => input.focus(), 50);
 }
 function showNotReady() {
   app.replaceChildren(h('section', { class: 'signin' },
     h('h1', {}, 'Almost', h('em', {}, 'ready.')),
-    h('p', {}, "The editor isn't switched on yet. Kevin needs to add its password in Vercel, then this page will ask you to sign in.")));
+    h('p', {}, "The editor isn't switched on yet. Once its password is set, this page will ask you to sign in.")));
 }
 
 // ---------- the page frame ----------
