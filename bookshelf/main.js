@@ -406,8 +406,19 @@ const SHELF_HINT = coarse ? 'Tap a book to open it' : 'Click a book to open it';
 const READ_HINT = coarse ? 'Swipe or tap a page to turn it' : 'Drag a page, tap it, or use the arrow keys';
 setHint(SHELF_HINT);
 
+// Safari paints the strips beside the notch, and tints its toolbar, with the page's own colour:
+// keep that colour in step with the room so there's no pale band next to a dark scene
+const ROOM_LIGHT = new THREE.Color('#d9d7d2'), ROOM_DARK = new THREE.Color('#33312e'), roomColor = new THREE.Color();
+const themeMeta = document.querySelector('meta[name="theme-color"]');
+function setPageColor(v) {
+  const css = '#' + roomColor.copy(ROOM_LIGHT).lerp(ROOM_DARK, v).getHexString();
+  document.documentElement.style.backgroundColor = css;
+  document.body.style.backgroundColor = css;
+  themeMeta?.setAttribute('content', css);
+}
 function setDim(v) {
   dim = v;
+  setPageColor(v);
   veil.visible = v > 0.001;
   veil.material.opacity = v * 0.78;
   lamp.intensity = v * 1.6;
