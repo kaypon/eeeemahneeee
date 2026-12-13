@@ -1,9 +1,14 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { ALBUMS } from './albums.js';
+import { loadContent } from '../shared/content.js';
 import {
-  buildSides, sideSources, loadImage, drawSide, drawCover, drawBack, drawSpine, drawEndpaper, drawPageEdge, PAPER,
+  buildSides, loadImage, forgetImage, drawSide, drawCover, drawBack, drawSpine, drawEndpaper, drawPageEdge, PAPER,
 } from './pages.js';
+
+// ?preview shows the editor's unpublished draft (only when signed in to the editor)
+const PREVIEW = new URLSearchParams(location.search).has('preview');
+const CONTENT = await loadContent({ draft: PREVIEW });
+const ALBUMS = CONTENT.albums;
 
 // ---------- basics ----------
 const $ = s => document.querySelector(s);
@@ -59,7 +64,8 @@ function runTweens() {
 
 // ---------- room ----------
 const SHELF_Y = 0;            // top surface of the shelf
-const SHELF_W = 2.3, SHELF_D = 0.74;
+const SHELF_D = 0.74;
+let SHELF_W = 2.3, SHELF_CX = 0;   // set once the books are placed
 const WALL_Z = -SHELF_D - 0.02;
 const SPINE_Z = -0.045;       // books' spines sit just behind the shelf's front edge
 
@@ -70,13 +76,14 @@ wall.receiveShadow = true;
 scene.add(wall);
 
 const steel = new THREE.MeshStandardMaterial({ color: '#151515', roughness: 0.42, metalness: 0.55 });
-const shelf = new THREE.Mesh(new THREE.BoxGeometry(SHELF_W, 0.03, SHELF_D), steel);
+const shelf = new THREE.Mesh(new THREE.BoxGeometry(1, 0.03, SHELF_D), steel);   // stretched to fit the books below
 shelf.position.set(0, SHELF_Y - 0.015, WALL_Z + SHELF_D / 2);
 shelf.castShadow = shelf.receiveShadow = true;
 scene.add(shelf);
 
-// a framed piece of her art leaning on the wall, a vase, and a stack of books lying flat
-function decor() {
+// a framed piece of her art leaning on the wall, a vase, and a stack of books lying flat,
+// arranged around the row of albums (minX to maxX)
+function decor(minX, maxX) {
   const g = new THREE.Group();
   const fw = 0.4, fh = 0.52, fd = 0.025, border = 0.022;
   const frame = new THREE.Group();
@@ -95,7 +102,7 @@ function decor() {
     art.scale.set(s * a, s, 1); artMat.map = t; artMat.needsUpdate = true;
   });
   frame.add(frameMesh, matBoard, art);
-  frame.position.set(-0.78, SHELF_Y + fh / 2 * Math.cos(0.09), WALL_Z + 0.07);
+  frame.position.set(minX - 0.42, SHELF_Y + fh / 2 * Math.cos(0.09), WALL_Z + 0.07);
   frame.rotation.x = -0.09;
   g.add(frame);
 
@@ -103,13 +110,14 @@ function decor() {
     .map(([x, y]) => new THREE.Vector2(x, y));
   const vase = new THREE.Mesh(new THREE.LatheGeometry(profile, 48),
     new THREE.MeshStandardMaterial({ color: '#e7e1d6', roughness: 0.55 }));
-  vase.position.set(0.5, SHELF_Y, -0.32);
+  const vx = maxX + 0.14;
+  vase.position.set(vx, SHELF_Y, -0.32);
   vase.castShadow = vase.receiveShadow = true;
   g.add(vase);
   const stemMat = new THREE.MeshStandardMaterial({ color: '#6f6248', roughness: 0.8 });
   [[0.02, 0.42, 0.12], [-0.03, 0.36, -0.18], [0.01, 0.3, 0.3]].forEach(([dx, len, lean]) => {
     const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.0025, 0.004, len, 6), stemMat);
-    stem.position.set(0.5 + dx + Math.sin(lean) * len / 2, SHELF_Y + 0.2 + Math.cos(lean) * len / 2, -0.32);
+    stem.position.set(vx + dx + Math.sin(lean) * len / 2, SHELF_Y + 0.2 + Math.cos(lean) * len / 2, -0.32);
     stem.rotation.z = -lean;
     stem.castShadow = true;
     g.add(stem);
@@ -119,7 +127,7 @@ function decor() {
   let y = SHELF_Y;
   lying.forEach(([col, t, w, d], i) => {
     const b = new THREE.Mesh(new THREE.BoxGeometry(w, t, d), new THREE.MeshStandardMaterial({ color: col, roughness: 0.85 }));
-    b.position.set(0.86 + i * 0.012, y + t / 2, WALL_Z + d / 2 + 0.06);
+    b.position.set(maxX + 0.5 + i * 0.012, y + t / 2, WALL_Z + d / 2 + 0.06);
     b.rotation.y = i ? 0.05 : -0.03;
     b.castShadow = b.receiveShadow = true;
     y += t;
@@ -127,7 +135,6 @@ function decor() {
   });
   return g;
 }
-scene.add(decor());
 
 // ---------- light ----------
 scene.add(new THREE.HemisphereLight('#ffffff', '#d6d3cd', 0.62));
@@ -193,7 +200,8 @@ function clothMaterial(album, map, foil) {
 function makeBook(album, i) {
   const sides = buildSides(album);
   const n = sides.length / 2;
-  const { H, eps } = SHAPES[i % SHAPES.length];
+  const shape = SHAPES[i % SHAPES.length], H = shape.H;
+  const eps = Math.min(shape.eps, 0.2 / n);                // big albums get thinner paper, not a brick
   const W = H * 0.74, c = COVER_T, T = 2 * c + n * eps;
   const Wp = W - 0.018, Hp = H - 0.03;
 
@@ -252,8 +260,9 @@ function setOpen(B, o) {
 const books = ALBUMS.map(makeBook);
 {
   const gap = 0.006;
-  const total = books.reduce((s, B) => s + B.T, 0) + gap * (books.length - 1);
-  let x = -0.36;
+  const total = Math.max(0.3, books.reduce((s, B) => s + B.T, 0) + gap * (books.length - 1));
+  const start = -total / 2 - 0.095;                        // centres the whole arrangement, decor included
+  let x = start;
   books.forEach(B => {
     B.shelfPos.set(x, SHELF_Y + B.H / 2 + 0.001, SPINE_Z - B.W / 2 - B.c);
     B.root.position.copy(B.shelfPos);
@@ -261,7 +270,12 @@ const books = ALBUMS.map(makeBook);
     x += B.T + gap;
     scene.add(B.root);
   });
-  books.minX = -0.36; books.maxX = -0.36 + total;
+  books.minX = start; books.maxX = start + total;
+  scene.add(decor(books.minX, books.maxX));
+  const left = books.minX - 0.42 - 0.2 - 0.15, right = books.maxX + 0.5 + 0.31 + 0.15;
+  SHELF_W = right - left; SHELF_CX = (left + right) / 2;
+  shelf.scale.x = SHELF_W; shelf.position.x = SHELF_CX;
+  key.target.position.x = SHELF_CX;
 }
 
 // ---------- pages ----------
@@ -291,7 +305,9 @@ function disposeLeaves(B) {
   }
   B.leaves = null;
   B.block.visible = true;
-  B.pending = null;
+  B.hotspots = [];
+  for (const src of images.keys()) forgetImage(src);
+  images.clear();
 }
 
 // The page as a strip bent along its width. Each column's angle is the turn angle plus a curl
@@ -323,32 +339,87 @@ function deformLeaf(B, i) {
   L.geo.computeBoundingSphere();
 }
 
-// page art is drawn a few sides per frame so opening a book never stalls
-function queuePageArt(B, px) {
-  B.pending = B.sides.map((_, s) => s);
-  B.pagePx = px;
-  B.hotspots = [];
+// ---------- page art ----------
+// Only the sheets near the open spread carry printed pages and their photos; the rest are
+// blank paper until you get close. That keeps a 200-photo album as light as a 20-photo one.
+const NEAR = 3;                         // sheets either side of the spread that keep their art
+const images = new Map();               // photo url -> decoded image, for pages near the spread
+const loading = new Map();
+const failed = new Set();
+
+function sideImages(B, s) {
+  const side = B.sides[s];
+  if (!side) return [];
+  if (side.type === 'photo') return [side.photo.page];
+  if (side.type === 'opener') {
+    const ph = B.album.chapters[side.ci].photos, p = ph[ph.length - 1];
+    return p ? [p.page] : [];
+  }
+  return [];
 }
-function drawPendingPages(budget = 2) {
-  const B = active;
-  if (!B || !B.pending || !B.leaves) return;
-  while (budget-- > 0 && B.pending.length) {
-    const s = B.pending.shift();
-    const { canvas: cv, hotspots } = drawSide(B.album, B.sides, s, B.pagePx, images);
-    B.hotspots[s] = hotspots;
-    const t = tex(cv);
-    const L = B.leaves[s >> 1];
-    const mat = s % 2 ? L.mb.material : L.mf.material;
-    if (s % 2) { t.wrapS = THREE.RepeatWrapping; t.repeat.x = -1; t.offset.x = 1; }   // the back of a sheet reads mirrored
-    mat.map = t; mat.color.set('#ffffff'); mat.needsUpdate = true;
+function ensureImage(src) {
+  if (images.has(src) || failed.has(src)) return Promise.resolve();
+  if (!loading.has(src)) {
+    loading.set(src, loadImage(src)
+      .then(im => { images.set(src, im); })
+      .catch(err => { failed.add(src); console.warn(err.message); })
+      .finally(() => loading.delete(src)));
+  }
+  return loading.get(src);
+}
+function nearRange(B) { return [B.current - NEAR, B.current + NEAR - 1]; }
+
+function clearLeafArt(L) {
+  for (const mat of [L.mf.material, L.mb.material]) {
+    if (!mat.map) continue;
+    mat.map.dispose(); mat.map = null; mat.color.set(PAPER); mat.needsUpdate = true;
   }
 }
+function drawLeafSide(B, s) {
+  const { canvas: cv, hotspots } = drawSide(B.album, B.sides, s, B.pagePx, images);
+  B.hotspots[s] = hotspots;
+  const t = tex(cv);
+  const L = B.leaves[s >> 1];
+  const mat = s % 2 ? L.mb.material : L.mf.material;
+  if (s % 2) { t.wrapS = THREE.RepeatWrapping; t.repeat.x = -1; t.offset.x = 1; }   // the back of a sheet reads mirrored
+  mat.map?.dispose();
+  mat.map = t; mat.color.set('#ffffff'); mat.needsUpdate = true;
+}
 
-// photos load per album, when it's opened, so the shelf itself stays light
-const images = new Map();
-function loadAlbum(B) {
-  return Promise.all(sideSources(B.sides).map(src =>
-    loadImage(src).then(im => images.set(src, im)).catch(err => console.warn(err.message))));
+let pageFrame = 0;
+function managePages(budget = 2) {
+  const B = active;
+  if (!B || !B.leaves) return;
+  const [lo, hi] = nearRange(B);
+  const keep = new Set();
+  for (let i = Math.max(0, lo); i <= Math.min(B.n - 1, hi); i++) keep.add(i);
+  B.leaves.forEach((L, i) => { if (L.anim || drag?.leaf === i) keep.add(i); });
+  // let go of art well away from the spread
+  B.leaves.forEach((L, i) => { if (!keep.has(i) && (i < lo - 2 || i > hi + 2)) clearLeafArt(L); });
+  // draw what's missing, nearest the spread first
+  const order = [...keep].sort((a, b) => Math.abs(a - B.current + 0.5) - Math.abs(b - B.current + 0.5));
+  for (const i of order) {
+    for (const s of [i * 2, i * 2 + 1]) {
+      const L = B.leaves[i], mat = s % 2 ? L.mb.material : L.mf.material;
+      if (mat.map) continue;
+      const need = sideImages(B, s);
+      if (need.some(src => !images.has(src) && !failed.has(src))) { need.forEach(ensureImage); continue; }
+      if (budget-- <= 0) return;
+      drawLeafSide(B, s);
+    }
+  }
+  // forget decoded photos nothing nearby needs (they're big)
+  if (++pageFrame % 30 === 0) {
+    const needed = new Set();
+    for (let i = Math.max(0, lo - 2); i <= Math.min(B.n - 1, hi + 2); i++) sideImages(B, i * 2).concat(sideImages(B, i * 2 + 1)).forEach(src => needed.add(src));
+    for (const src of images.keys()) if (!needed.has(src)) { images.delete(src); forgetImage(src); }
+  }
+}
+// the photos for the first few pages, so the book opens with its pages printed
+function firstPhotos(B) {
+  const srcs = [];
+  for (let s = 0; s < Math.min(B.sides.length, NEAR * 2); s++) srcs.push(...sideImages(B, s));
+  return Promise.all(srcs.map(ensureImage));
 }
 
 // ---------- camera framing ----------
@@ -359,7 +430,7 @@ function frameShelf() {
   const tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   const narrow = aspect < 0.85;
   // on a phone, frame the books themselves; on wider screens, the whole shelf
-  const cx = narrow ? (books.minX + books.maxX) / 2 : 0.04;
+  const cx = narrow ? (books.minX + books.maxX) / 2 : SHELF_CX;
   const fitW = narrow ? (books.maxX - books.minX) + 0.5 : SHELF_W + 0.25;
   const short = innerHeight < 520;                      // phone on its side: leave room for the header
   const fitH = short ? 1.85 : 1.55;
@@ -444,7 +515,7 @@ async function openBook(B) {
   ui.label.classList.remove('on');
   history.replaceState(null, '', '#' + B.album.id);
   document.title = `${B.album.title} — eemahnee`;
-  const photos = loadAlbum(B);
+  const photos = firstPhotos(B);
 
   const fromPos = B.root.position.clone();
   const out = B.shelfPos.clone().add(new THREE.Vector3(0, 0.05, B.W + B.c + 0.08));
@@ -453,12 +524,13 @@ async function openBook(B) {
   let waiting = true;
   photos.then(() => { waiting = false; });
   setTimeout(() => { if (waiting) setHint('Loading photos…'); }, 150);
-  await photos;
+  await Promise.race([photos, new Promise(r => setTimeout(r, 6000))]);   // a slow photo shouldn't hold the book shut
   waiting = false;
   const pose = readingPose(B);
   placeLamp(pose);
   buildLeaves(B);
-  queuePageArt(B, clamp(Math.round(pose.pagePx / 64) * 64, 512, 1152));
+  B.pagePx = clamp(Math.round(pose.pagePx / 64) * 64, 512, 1152);
+  B.hotspots = [];
   const q0 = B.root.quaternion.clone();
   const arc = new THREE.Vector3();
   await tween(1.0, k => {
@@ -676,7 +748,7 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min(now - last, 0.05); last = now;
   runTweens();
   stepLeaves();
-  drawPendingPages();
+  managePages();
   if (state === 'shelf') {
     books.forEach(B => {
       const target = B === hovered && !reduceMotion ? 1 : 0;

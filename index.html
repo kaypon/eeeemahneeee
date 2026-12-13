@@ -59,7 +59,7 @@
     #page footer { gap: .9rem 1.2rem; }
   }
   #page h1 { font-size: clamp(3.5rem, min(14vw, 24vh), 16rem); line-height: .82; letter-spacing: -.06em; font-weight: 900; }
-  #page h1 span { font-style: italic; }
+  #page h1 .l2 { font-style: italic; }
   #page main p { margin-top: 2rem; font-size: 1rem; letter-spacing: .3em; text-transform: uppercase; font-style: italic; }
   #page footer { display: flex; justify-content: space-between; font-size: .75rem; letter-spacing: .15em; text-transform: uppercase; }
   #page footer { align-items: baseline; gap: 2rem; flex-wrap: wrap; }
@@ -73,6 +73,9 @@
     "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
 } }
 </script>
+<style>.content-pending [data-edit], .content-pending [data-edit-list] { visibility: hidden; }</style>
+<script>document.documentElement.classList.add('content-pending'); setTimeout(() => document.documentElement.classList.remove('content-pending'), 1500);</script>
+<script type="module" src="shared/apply-content.js"></script>
 </head>
 <body>
 <canvas id="stage"></canvas>
@@ -95,14 +98,14 @@
   </header>
   <main>
     <div class="copy">
-      <h1>We're All<br><span>We Got.</span></h1>
-      <p>eemahnee's universe</p>
+      <h1><span data-edit="home.headline1">We're All</span><br><span class="l2" data-edit="home.headline2">We Got.</span></h1>
+      <p data-edit="home.tagline">eemahnee's universe</p>
     </div>
     <figure class="art-frame"><img id="pageArt" alt="Artwork by eemahnee"></figure>
   </main>
   <footer>
     <span>© eemahnee</span>
-    <nav class="socials">
+    <nav class="socials" data-edit-list="socials">
       <a href="https://www.threads.net/@eemahnee">Threads</a>
       <a href="http://vsco.co/eemahnee">VSCO</a>
       <a href="https://itunes.apple.com/profile/eemahnee">iTunes</a>

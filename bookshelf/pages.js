@@ -11,6 +11,7 @@ export function loadImage(src) {
     imgCache.set(src, new Promise((res, rej) => {
       const im = new Image();
       im.decoding = 'async';
+      if (/^https?:/.test(src)) im.crossOrigin = 'anonymous';   // Blob photos: keeps the page canvas usable as a texture
       im.onload = () => res(im);
       im.onerror = () => rej(new Error('Could not load ' + src));
       im.src = src;
@@ -18,6 +19,7 @@ export function loadImage(src) {
   }
   return imgCache.get(src);
 }
+export function forgetImage(src) { imgCache.delete(src); }
 
 const LAYOUTS = ['bleed', 'framed', 'small', 'split'];
 
@@ -27,8 +29,7 @@ export function buildSides(album) {
   album.chapters.forEach((ch, ci) => {
     sides.push({ type: 'opener', ci });
     ch.photos.forEach((p, pi) => {
-      const photo = typeof p === 'string' ? { src: p } : p;
-      sides.push({ type: 'photo', ci, pi, photo, layout: LAYOUTS[(pi + ci * 2) % LAYOUTS.length] });
+      sides.push({ type: 'photo', ci, pi, photo: p, layout: LAYOUTS[(pi + ci * 2) % LAYOUTS.length] });
     });
   });
   sides.push({ type: 'colophon' });
@@ -38,9 +39,6 @@ export function buildSides(album) {
   return sides;
 }
 
-export function sideSources(sides) {
-  return [...new Set(sides.filter(s => s.type === 'photo').map(s => s.photo.src))];
-}
 
 // ---------- helpers ----------
 function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
@@ -125,13 +123,16 @@ export function drawSide(album, sides, index, w, images) {
     const hd = w * 0.085;
     font(ctx, 900, hd); track(ctx, -0.04, hd);
     ctx.fillText('Contents', L, m + hd);
-    const row = w * 0.046, gap = row * 2.6;
-    let y = m + hd + gap * 1.4;
+    // rows shrink to fit when there are many chapters
+    const top = m + hd, bottom = h - m * 2.2, count = Math.max(1, album.chapters.length);
+    const gap = Math.min(w * 0.046 * 2.6, (bottom - top) / (count + 0.6)), row = Math.min(w * 0.046, gap / 1.9);
+    let y = top + gap * 1.1;
     album.chapters.forEach((ch, ci) => {
       const page = album._chapterStarts[ci] + 1;
       font(ctx, 400, row * 0.7); track(ctx, 0.02, row * 0.7);
       ctx.fillText(String(ci + 1), L, y);
-      font(ctx, 700, row); track(ctx, -0.02, row);
+      const titleSize = fitSize(ctx, [ch.title], 700, row, -0.02, w - L - R - w * 0.2);
+      font(ctx, 700, titleSize); track(ctx, -0.02, titleSize);
       ctx.fillText(ch.title, L + w * 0.1, y);
       font(ctx, 400, row * 0.7); ctx.textAlign = 'right';
       ctx.fillText(String(page), w - R, y);
@@ -140,7 +141,7 @@ export function drawSide(album, sides, index, w, images) {
       ctx.fillStyle = 'rgba(10,10,10,.18)';
       ctx.fillRect(L + w * 0.1, y + row * 0.45, w - L - R - w * 0.1, Math.max(1, w * 0.0015));
       ctx.fillStyle = INK;
-      hotspots.push({ y0: (y - row * 1.3) / h, y1: (y + row * 0.9) / h, goto: album._chapterStarts[ci] });
+      hotspots.push({ y0: (y - gap * 0.55) / h, y1: (y + gap * 0.4) / h, goto: album._chapterStarts[ci] });
       y += gap;
     });
     const sm = w * 0.026;
@@ -159,7 +160,7 @@ export function drawSide(album, sides, index, w, images) {
     ctx.fillText(ch.title, L, m + num * 0.78 + t * 1.5);
     // the chapter's last photo, so it doesn't repeat the photo on the facing page
     const pick = ch.photos[ch.photos.length - 1];
-    const img = pick && images.get(typeof pick === 'string' ? pick : pick.src);
+    const img = pick && images.get(pick.page);
     if (img) {
       const bw = w * 0.34, bh = bw * 1.25;
       cover(ctx, img, right ? w - R - bw : L, h - m - bh - w * 0.04, bw, bh);
@@ -168,10 +169,14 @@ export function drawSide(album, sides, index, w, images) {
   }
 
   else if (s.type === 'photo') {
-    const img = images.get(s.photo.src);
-    const caption = s.photo.caption || `${album.chapters[s.ci].title}, ${String(s.pi + 1).padStart(2, '0')}`;
+    const img = images.get(s.photo.page);
+    const caption = s.photo.caption || '';
     const cap = w * 0.024;
-    const capLine = (x, y) => { font(ctx, 400, cap, true); track(ctx, 0, cap); ctx.fillStyle = INK; ctx.fillText(caption, x, y); };
+    const capLine = (x, y) => {
+      if (!caption) return;
+      const size = fitSize(ctx, [caption], 400, cap, 0, w - L - R);
+      font(ctx, 400, size, true); track(ctx, 0, size); ctx.fillStyle = INK; ctx.fillText(caption, x, y);
+    };
     if (!img) { /* image failed to load: leave the paper blank */ }
     else if (s.layout === 'bleed') {
       cover(ctx, img, 0, 0, w, h, 0.5, 0.45);

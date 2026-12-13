@@ -40,7 +40,7 @@
   .text a { color: inherit; font-weight: 700; text-underline-offset: .2em; }
 
   .closing { margin: 16vh 0 14vh; font-size: clamp(2.6rem, 9vw, 11rem); line-height: .85; letter-spacing: -.06em; font-weight: 900; }
-  .closing span { display: block; font-style: italic; }
+  .closing .c2 { display: block; font-style: italic; }
 
   footer { display: flex; justify-content: space-between; gap: 2rem; flex-wrap: wrap;
     font-size: .75rem; letter-spacing: .15em; text-transform: uppercase; }
@@ -51,6 +51,9 @@
     .pull { position: static; }
   }
 </style>
+<style>.content-pending [data-edit], .content-pending [data-edit-list] { visibility: hidden; }</style>
+<script>document.documentElement.classList.add('content-pending'); setTimeout(() => document.documentElement.classList.remove('content-pending'), 1500);</script>
+<script type="module" src="shared/apply-content.js"></script>
 </head>
 <body>
 <div class="grain"></div>
@@ -67,14 +70,14 @@
   </nav>
 </header>
 
-<h1>About</h1>
+<h1 data-edit="about.title">About</h1>
 
 <img class="collage" src="assets/about/portrait.webp" width="1000" height="449"
      alt="A collage of photos of Imani with family and friends">
 
 <section class="bio">
-  <p class="pull">I want to use the power of art to <em>unify</em> people.</p>
-  <div class="text">
+  <p class="pull" data-edit="about.pull">I want to use the power of art to <em>unify</em> people.</p>
+  <div class="text" data-edit-list="about.bio">
     <p>Born in New York to immigrant parents from Trinidad and Jamaica and raised in South Florida, the multiculturalism I've grown accustomed to makes you look at things with a worldview.</p>
     <p>Ask anyone of my family members and they'll tell you Imani has been about art her whole life. In this experience there are many things we are uncertain of, art isn't one of those things for me.</p>
     <p>I see art as a tool to communicate, educate, and entertain. Since adolescence I've been drawing and painting. In high school I started studying photography, a big passion of mine, and digital design.</p>
@@ -84,11 +87,11 @@
   </div>
 </section>
 
-<p class="closing">Welcome to my universe. <span>We're All We Got.</span></p>
+<p class="closing"><span class="c1" data-edit="about.closing1">Welcome to my universe.</span> <span class="c2" data-edit="about.closing2">We're All We Got.</span></p>
 
 <footer>
   <span>© eemahnee</span>
-  <nav class="socials">
+  <nav class="socials" data-edit-list="socials">
     <a href="https://www.threads.net/@eemahnee">Threads</a>
     <a href="http://vsco.co/eemahnee">VSCO</a>
     <a href="https://itunes.apple.com/profile/eemahnee">iTunes</a>
